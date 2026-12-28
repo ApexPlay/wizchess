@@ -311,6 +311,7 @@ legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
 .join label { font-weight: 600; }
 #joinError { margin-top: 4px; font-weight: 600; color: var(--saffron); }
 #newForm > #rejoinBtn { width: 100%; margin-top: 8px; }
+#version { margin-top: 8px; font-size: 12px; text-align: center; opacity: .7; }
 #onlineLabel { font-weight: 600; text-align: center; }
 /* three modes, and four buttons on the game-over panel, on a narrow phone */
 @media (max-width: 420px) {

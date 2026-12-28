@@ -2,6 +2,7 @@
 (function (root) {
   'use strict';
   var E = root.WizEngine, UI = root.WizUI;
+  var VERSION = '1.0'; // shown in the New game box; raise with every player-visible change
   var KEY = 'wizchess.v1';
   var LETTER = { p: '', n: 'N', b: 'B', r: 'R', q: 'Q', k: 'K' };
   var session, state, history, legalCache = null;
@@ -489,6 +490,7 @@
   function start(data) {
     if (!restore(data && data.v === 1 ? data : load())) loadLocal();
     UI.init(app);
+    root.document.getElementById('version').textContent = 'Version ' + VERSION;
     var room = hashRoom();
     if (room && root.WizNet && root.WizPeer) {
       enterHash(room);
