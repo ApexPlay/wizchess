@@ -414,6 +414,7 @@
     ask: function (kind) { if (net) net.room.ask(kind); },
     answer: function (ok) { if (net) net.room.answer(!!ok); },
     commit: commit,
+    resume: think, // the computer waits while the New game box is up at start
     undo: function () {
       if (net) { if (app.canUndo()) net.room.ask('undo'); return; }
       stopThinking();
@@ -493,8 +494,7 @@
       enterHash(room);
     } else {
       UI.update();
-      if (session.screen === 'new') UI.showNew();
-      think();
+      UI.showNew(); // every visit starts here; closing it starts the computer
     }
     root.addEventListener('hashchange', function () {
       var next = hashRoom();

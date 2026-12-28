@@ -223,7 +223,8 @@ legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .check input { width: 22px; height: 22px; accent-color: var(--saffron); }
 #endsNote { margin: 4px 0 8px; font-weight: 600; color: var(--saffron); }
-#newForm > button.primary { width: 100%; margin-top: 4px; }
+#newForm > button.primary, #newForm > #startBtn { width: 100%; margin-top: 4px; }
+#newForm > #continueBtn { margin: 0 0 12px; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
 
 .log { list-style: none; margin: 0; padding: 0; font-size: 14px; }

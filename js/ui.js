@@ -819,6 +819,9 @@
     $('joinError').hidden = true;
     $('rejoinBtn').hidden = !!app.net || !app.rejoinCode;
     syncNewForm();
+    var resume = !app.net && app.inProgress(); // one tap back to the saved game
+    $('continueBtn').hidden = !resume;
+    $('startBtn').classList.toggle('primary', !resume);
     $('endsNote').textContent = app.net ? 'This ends your online game.' : 'This ends the current game.';
     $('endsNote').hidden = !(app.net || app.inProgress());
     openDialog($('newDlg'));
@@ -939,6 +942,7 @@
     $('shareBtn').hidden = !navigator.share;
     $('newDlg').addEventListener('close', function () {
       if (app.session.screen === 'new') app.setScreen('game');
+      app.resume();
     });
     $('flipBox').addEventListener('change', function (e) { app.setFlip(e.target.checked); });
   }
