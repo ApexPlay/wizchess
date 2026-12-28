@@ -12,6 +12,8 @@
 <script defer src="js/cards.js"></script>
 <script defer src="js/engine.js"></script>
 <script defer src="js/ai.js"></script>
+<script defer src="js/net.js"></script>
+<script defer src="js/peer.js"></script>
 <script defer src="js/ui.js"></script>
 <script defer src="js/main.js"></script>
 </head>
@@ -73,9 +75,11 @@
         <h2 id="overTitle"></h2>
         <p id="overReason"></p>
         <div class="row">
-          <button type="button" data-act="new">New game</button>
-          <button type="button" data-act="undo">Undo</button>
+          <button type="button" data-act="new" id="overNew">New game</button>
+          <button type="button" data-act="undo" id="overUndo">Undo</button>
+          <button type="button" data-act="rematch" id="rematchBtn" hidden>Rematch</button>
           <button type="button" data-act="view">View board</button>
+          <button type="button" data-act="leave" id="overLeave" hidden>Leave</button>
         </div>
       </div>
     </div>
@@ -103,6 +107,7 @@
       <div class="seg">
         <label><input type="radio" name="mode" value="solo"><span>Solo</span></label>
         <label><input type="radio" name="mode" value="friend"><span>Two players</span></label>
+        <label><input type="radio" name="mode" value="net"><span>Online</span></label>
       </div>
     </fieldset>
     <fieldset class="solo-only"><legend>Computer level</legend>
@@ -112,7 +117,7 @@
         <label><input type="radio" name="level" value="hard"><span>Hard</span></label>
       </div>
     </fieldset>
-    <fieldset class="solo-only"><legend>Your side</legend>
+    <fieldset class="side-pick"><legend>Your side</legend>
       <div class="seg">
         <label><input type="radio" name="side" value="w"><span>White</span></label>
         <label><input type="radio" name="side" value="b"><span>Black</span></label>
@@ -120,20 +125,45 @@
       </div>
     </fieldset>
     <label class="check friend-only"><input type="checkbox" name="flip"> Turn the board each turn</label>
+    <div class="join net-only" hidden>
+      <label for="joinCode">Have a code? Enter it to join</label>
+      <input type="text" id="joinCode" name="joinCode" maxlength="9" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-describedby="joinError">
+      <p id="joinError" role="alert" hidden>That is not a room code. Check it and try again.</p>
+    </div>
     <p id="endsNote" hidden>This ends the current game.</p>
-    <button type="submit" class="primary">Start</button>
+    <button type="submit" class="primary" id="startBtn">Start</button>
+    <button type="button" data-act="rejoin" id="rejoinBtn" hidden>Rejoin online game</button>
   </form>
 </dialog>
 
 <dialog id="menuDlg" aria-labelledby="menuTitle">
   <header><h2 id="menuTitle">Menu</h2><button type="button" data-act="close">Close</button></header>
   <div class="stack">
+    <p id="onlineLabel" hidden></p>
     <button type="button" data-act="new">New game</button>
     <button type="button" data-act="draw" id="drawBtn">Offer a draw</button>
     <button type="button" data-act="resign" id="resignBtn">Resign</button>
     <label class="check" id="flipRow"><input type="checkbox" id="flipBox"> Turn the board each turn</label>
+    <button type="button" data-act="leave" id="leaveBtn" hidden>Leave online game</button>
   </div>
   <div class="menu-log"><h3>Turns</h3><ol class="log" id="menuLog"></ol></div>
+</dialog>
+
+<dialog id="netDlg" aria-labelledby="netTitle">
+  <header><h2 id="netTitle">Online game</h2></header>
+  <div class="stack">
+    <p id="netCode" hidden></p>
+    <div class="row" id="netShare" hidden>
+      <button type="button" data-act="copy" id="copyBtn">Copy link</button>
+      <button type="button" data-act="share" id="shareBtn" hidden>Share</button>
+    </div>
+    <input type="text" id="netLink" readonly aria-label="Invite link" hidden>
+    <p id="netSide" hidden></p>
+    <p id="netStatus" role="status"></p>
+    <button type="button" data-act="retry" id="netRetry" class="primary" hidden>Try again</button>
+    <button type="button" data-act="leave" id="netCancel">Cancel</button>
+    <p id="netKeep" hidden>Keep this page open while you play.</p>
+  </div>
 </dialog>
 
 <dialog id="rulesDlg" aria-labelledby="rulesTitle">
@@ -144,7 +174,8 @@
     Captures earn spoils: single-use cards, held in a hand of three.<br>
     Play at most one card on your turn.<br>
     Quick cards come before your move; Royal Stride, Power and Rare cards are your whole turn.<br>
-    Undo takes back a turn whenever you like.</p>
+    Undo takes back a turn whenever you like. Online, your friend has to agree.<br>
+    Online, each of you sees only your own cards.</p>
     <h3>Earning cards</h3>
     <ul>
       <li>Capture a knight, bishop, rook or queen: draw a common card.</li>

@@ -285,3 +285,35 @@ legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ---------- online ---------- */
+/* the friend's hand: card backs, nothing on them */
+.card.back { background: #9A5578; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 13px), 0 100%); }
+.card.back::before { content: ""; position: absolute; inset: 3px 3px 16px; border: 2px solid var(--saffron); border-radius: 3px; }
+.hand.small .card.back::before { inset: 3px 3px 13px; }
+.card.empty { line-height: 1.2; }
+
+#netDlg { width: min(400px, calc(100vw - 32px)); text-align: center; }
+#netDlg header { justify-content: center; }
+#netCode { font: 700 44px/1.1 var(--head); letter-spacing: .14em; padding-left: .14em; user-select: all; overflow-wrap: anywhere; }
+#netShare { display: flex; gap: 8px; }
+#netShare button { flex: 1; }
+#netStatus { font-weight: 600; color: var(--saffron); }
+#netKeep { font-size: 13px; }
+#joinCode, #netLink {
+  width: 100%; min-height: 44px; padding: 4px 10px; font: 600 16px/1.2 Figtree, system-ui, sans-serif;
+  color: var(--ink); background: #fff; border: 2px solid #9A5578; border-radius: 6px;
+}
+#joinCode { text-transform: uppercase; letter-spacing: .08em; margin-top: 4px; }
+#joinCode:focus-visible, #netLink:focus-visible { outline: 3px solid var(--saffron); outline-offset: 2px; }
+.join { margin: 0 0 10px; }
+.join label { font-weight: 600; }
+#joinError { margin-top: 4px; font-weight: 600; color: var(--saffron); }
+#newForm > #rejoinBtn { width: 100%; margin-top: 8px; }
+#onlineLabel { font-weight: 600; text-align: center; }
+/* three modes, and four buttons on the game-over panel, on a narrow phone */
+@media (max-width: 420px) {
+  .seg span { padding: 0 2px; line-height: 1.15; }
+  .seg input:checked + span::before { margin-right: 5px; }
+  #over .row button { padding: 4px 8px; }
+}

@@ -1,4 +1,6 @@
-/* WizChess card data. No logic. */
+/* WizChess card data. No logic.
+ * Online play replays {seed, turns} on two devices: raise PROTO in net.js
+ * whenever the messages, the engine or the cards change in a way that alters replay. */
 (function (root) {
   'use strict';
   function card(type, name, kind, count, short, text, prompts) {

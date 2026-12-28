@@ -1,5 +1,8 @@
 /* WizChess rules engine. No DOM, no timers, no Math.random.
  *
+ * Online play replays {seed, turns} on two devices: raise PROTO in net.js
+ * whenever the messages, the engine or the cards change in a way that alters replay.
+ *
  * Squares are 0-63 (a1 = 0, h8 = 63). State is plain JSON. Card types are the
  * `type` strings in cards.js. States returned by applyTurn/simulate may share
  * unchanged pieces and arrays with their input, so treat states as read-only.

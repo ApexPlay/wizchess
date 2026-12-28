@@ -6,6 +6,14 @@
   var LETTER = { p: '', n: 'N', b: 'B', r: 'R', q: 'Q', k: 'K' };
   var session, state, history, legalCache = null;
   var thinking = null; // {cancel, timer}
+  var net = null; // the online room, or null
+  var NET_KEY = 'wizchess.net.v1.'; // + 'host' or 'guest'
+  var FAULT = {
+    full: 'That room already has two players.',
+    old: 'You and your friend have different versions of the game. Both refresh the page.',
+    broken: 'This game is out of step. Both refresh the page.',
+    left: 'Your friend left the game.'
+  };
 
   function fresh(choice) {
     var side = choice.sideChoice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : choice.sideChoice;
@@ -71,6 +79,7 @@
   }
 
   function save() {
+    if (session.mode === 'net') return; // the local game is left as it was
     try { root.localStorage.setItem(KEY, JSON.stringify(session)); } catch (e) { /* storage is optional */ }
   }
   function load() {
@@ -81,7 +90,11 @@
     if (session.ending) return session.ending;
     return state.status.over ? state.status : null;
   }
-  function humanTurn() { return session.mode !== 'solo' || state.turn === session.side; }
+  function humanTurn() {
+    if (session.mode !== 'net') return session.mode !== 'solo' || state.turn === session.side;
+    var n = app.net;
+    return state.turn === session.side && n.joined && n.online && !n.pending && !(n.ask && n.ask.by !== session.side);
+  }
 
   // ---------- the computer ----------
   function stopThinking() {
@@ -93,7 +106,7 @@
   function think() {
     stopThinking();
     app.aiError = '';
-    if (result() || humanTurn()) return;
+    if (session.mode !== 'solo' || result() || humanTurn()) return;
     var job = thinking = { cancel: null, timer: 0 };
     var started = Date.now(), position = state;
     function fail(e) {
@@ -123,6 +136,10 @@
   // ---------- actions ----------
   function commit(turn) {
     if (result()) return;
+    if (net) {
+      if (humanTurn()) net.room.play(turn); // onChange updates the screen
+      return;
+    }
     var r = E.applyTurn(state, turn);
     history.log.push(describe(state, turn, r.events, r.state));
     history.last = squaresOf(r.events);
@@ -141,6 +158,203 @@
     return i;
   }
 
+  // ---------- online ----------
+  function other(c) { return c === 'w' ? 'b' : 'w'; }
+  function random(n) {
+    var a = new Uint32Array(1), limit = Math.floor(0x100000000 / n) * n;
+    do root.crypto.getRandomValues(a); while (a[0] >= limit);
+    return a[0] % n;
+  }
+  function hex32() {
+    var s = '';
+    while (s.length < 32) s += '0123456789abcdef'[random(16)];
+    return s;
+  }
+  function newSeed() { return (Math.random() * 0x7fffffff) | 0; }
+  function cleanCode(text) { return root.WizNet ? root.WizNet.cleanCode(String(text || '')) : null; }
+
+  function forget(role) {
+    try { root.localStorage.removeItem(NET_KEY + role); } catch (e) { /* storage is optional */ }
+  }
+  // A saved room that can still be played, or null.
+  function stored(role) {
+    var d;
+    try { d = JSON.parse(root.localStorage.getItem(NET_KEY + role)); } catch (e) { return null; }
+    if (!d || !root.WizNet) return null;
+    var hex = /^[0-9a-f]{32}$/;
+    var ok = d.proto === root.WizNet.PROTO && cleanCode(d.code) === d.code && (d.hostSide === 'w' || d.hostSide === 'b') &&
+      !!d.record && !!root.WizNet.replay(d.record) &&
+      (role === 'host' ? hex.test(d.token) && (d.guestKey === null || hex.test(d.guestKey)) : hex.test(d.key));
+    if (ok) return d;
+    forget(role);
+    return null;
+  }
+  function saveNet() {
+    var v = net.room.view(), d = { proto: root.WizNet.PROTO, code: net.code };
+    if (net.role === 'host') {
+      d.token = net.token;
+      d.guestKey = net.guestKey;
+      d.hostSide = v.side;
+    } else {
+      if (v.fault === 'full' || v.fault === 'old' || v.fault === 'left') { forget('guest'); return; }
+      if (!net.joinedBefore) return; // nothing worth keeping yet
+      d.key = net.key;
+      d.hostSide = other(session.side);
+    }
+    d.record = v.record;
+    d.savedAt = Date.now();
+    try { root.localStorage.setItem(NET_KEY + net.role, JSON.stringify(d)); } catch (e) { /* storage is optional */ }
+  }
+
+  // Copies the room's game into the session. Returns true if anything in the game changed.
+  function adopt(kind, events) {
+    var v = net.room.view(), rec = v.record;
+    if (net.role === 'host') session.side = v.side;
+    else if (v.online && v.joined) { net.joinedBefore = true; session.side = v.side; }
+    session.flip = session.side === 'b';
+    if (!rec) return false;
+    var sameGame = rec.seed === session.seed && rec.turns.length >= session.turns.length &&
+      JSON.stringify(rec.turns.slice(0, session.turns.length)) === JSON.stringify(session.turns);
+    var added = sameGame ? rec.turns.length - session.turns.length : -1;
+    var ended = JSON.stringify(rec.ending) !== JSON.stringify(session.ending);
+    session.ending = rec.ending;
+    if (added === 0) return ended;
+    if (added === 1 && kind === 'turn') {
+      var turn = rec.turns[rec.turns.length - 1];
+      var r = E.applyTurn(state, turn);
+      history.log.push(describe(state, turn, r.events, r.state));
+      history.last = squaresOf(r.events);
+      state = r.state;
+      legalCache = null;
+      session.turns.push(turn);
+    } else {
+      session.seed = rec.seed;
+      session.turns = rec.turns.slice();
+      rebuild();
+    }
+    return true;
+  }
+  function changed(n, kind, events) {
+    if (net !== n) return;
+    var before = session.turns.length;
+    var moved = adopt(kind, events);
+    if (moved) session.screen = 'game';
+    saveNet();
+    if (!moved && kind !== 'reset') UI.refresh();
+    else UI.update(kind === 'turn' && session.turns.length === before + 1 ? events : []);
+  }
+
+  function closeRoom() {
+    var n = net;
+    if (!n) return;
+    net = null;
+    n.room.leave();
+    if (n.conn) n.conn.stop(500);
+    var d = stored(n.role);
+    if (d && d.code === n.code) forget(n.role);
+    root.history.replaceState(null, '', root.location.pathname + root.location.search);
+  }
+  // Back to the game on this device.
+  function loadLocal() {
+    if (restore(load())) return;
+    // a default game sits behind the panel, so closing it still leaves a board to play
+    session = fresh({ mode: 'solo', level: 'medium', sideChoice: 'w', flip: false });
+    session.screen = 'new';
+    rebuild();
+  }
+
+  // saved is the stored room to resume, or null for a new one
+  function enter(role, code, saved, hostSide) {
+    stopThinking();
+    app.aiError = '';
+    if (net) { closeRoom(); loadLocal(); }
+    if (session.screen === 'new' && load()) { session.screen = 'game'; save(); }
+    var n = net = {
+      role: role, code: code, conn: null,
+      status: { phase: 'connecting', error: '', canRetry: false }
+    };
+    var record = saved ? saved.record : null;
+    var side = saved ? saved.hostSide : hostSide || 'w';
+    if (role === 'guest' && saved) side = other(side);
+    if (role === 'host') {
+      record = record || { game: 1, seed: newSeed(), turns: [], ending: null };
+      n.token = saved ? saved.token : hex32();
+      n.guestKey = saved ? saved.guestKey : null;
+    } else {
+      n.key = saved ? saved.key : hex32();
+      n.joinedBefore = !!saved;
+    }
+    session = {
+      v: 1, mode: 'net', side: side, flip: side === 'b', screen: 'game',
+      seed: record ? record.seed : 0, turns: record ? record.turns.slice() : [], ending: record ? record.ending : null,
+      level: session.level, sideChoice: session.sideChoice
+    };
+    rebuild();
+    var on = {
+      status: function (s) {
+        if (net !== n) return;
+        n.status = s;
+        UI.refresh();
+      },
+      code: function (c) {
+        if (net !== n) return;
+        n.code = c;
+        root.history.replaceState(null, '', '#host=' + c);
+        saveNet();
+        UI.refresh();
+      },
+      seat: function (key) {
+        if (net !== n) return;
+        n.guestKey = key;
+        saveNet();
+        UI.refresh();
+      }
+    };
+    function onChange(kind, events) { changed(n, kind, events); }
+    if (role === 'host') {
+      n.room = root.WizNet.Host({ record: record, hostSide: side, guestKey: n.guestKey, newSeed: newSeed, onChange: onChange });
+    } else {
+      n.room = root.WizNet.Guest({
+        key: n.key, record: record, hostSide: saved ? saved.hostSide : undefined, onChange: onChange,
+        send: function () {} // replaced by opened(send) once there is a connection
+      });
+    }
+    root.history.replaceState(null, '', '#' + (role === 'host' ? 'host' : 'join') + '=' + code);
+    if (role === 'host') saveNet();
+    UI.update([]);
+    n.conn = role === 'host'
+      ? root.WizPeer.host({
+        code: code, token: n.token, resume: !!saved, room: n.room, on: on,
+        newCode: function () { return root.WizNet.newCode(random); }
+      })
+      : root.WizPeer.guest({ code: code, room: n.room, joined: !!saved, on: on });
+  }
+  function joinRoom(text) {
+    var code = cleanCode(text);
+    if (!code) return;
+    var saved = stored('guest');
+    enter('guest', code, saved && saved.code === code ? saved : null);
+  }
+  // The newest saved room under a day old.
+  function recentRoom() {
+    var best = null;
+    ['host', 'guest'].forEach(function (role) {
+      var d = stored(role);
+      if (d && Date.now() - d.savedAt < 86400000 && (!best || d.savedAt > best.data.savedAt)) best = { role: role, data: d };
+    });
+    return best;
+  }
+  function hashRoom() {
+    var m = /^#(join|host)=(.*)$/i.exec(root.location.hash || '');
+    var code = m && cleanCode(m[2]);
+    return code ? { role: m[1].toLowerCase(), code: code } : null;
+  }
+  function enterHash(room) {
+    var saved = room.role === 'host' ? stored('host') : null;
+    if (saved && saved.code === room.code) enter('host', room.code, saved);
+    else joinRoom(room.code); // someone shared their own address
+  }
+
   var app = {
     aiError: '',
     get session() { return session; },
@@ -151,9 +365,57 @@
     log: function () { return history.log; },
     lastSquares: function () { return history.last; },
     inProgress: function () { return session.turns.length > 0 && !result(); },
-    canUndo: function () { return !!session.ending || undoIndex() >= 0; },
+    canUndo: function () {
+      if (!net) return !!session.ending || undoIndex() >= 0;
+      var n = app.net;
+      return !result() && n.joined && n.online && !n.pending && !n.ask && session.turns.length > (session.side === 'w' ? 0 : 1);
+    },
+    get net() {
+      if (!net) return null;
+      var v = net.room.view();
+      return {
+        role: net.role,
+        code: net.code,
+        link: root.location.origin + root.location.pathname + '#join=' + net.code,
+        online: v.online,
+        joined: v.joined || (net.role === 'host' ? !!net.guestKey : net.joinedBefore),
+        pending: v.pending,
+        ask: v.ask || null,
+        fault: v.fault || null,
+        phase: net.status.phase,
+        error: FAULT[v.fault] || net.status.error,
+        canRetry: !v.fault && net.status.canRetry
+      };
+    },
+    cleanCode: cleanCode,
+    createRoom: function (sideChoice) {
+      if (!root.WizNet || !root.WizPeer) return;
+      var side = sideChoice === 'w' || sideChoice === 'b' ? sideChoice : random(2) ? 'w' : 'b';
+      enter('host', root.WizNet.newCode(random), null, side);
+    },
+    joinRoom: joinRoom,
+    leaveRoom: function () {
+      if (!net) return;
+      closeRoom();
+      loadLocal();
+      UI.update();
+      if (session.screen === 'new') UI.showNew();
+      think();
+    },
+    retryRoom: function () { if (net && net.conn) net.conn.retry(); },
+    get rejoinCode() {
+      var r = net ? null : recentRoom();
+      return r ? r.data.code : null;
+    },
+    rejoin: function () {
+      var r = net ? null : recentRoom();
+      if (r) enter(r.role, r.data.code, r.data);
+    },
+    ask: function (kind) { if (net) net.room.ask(kind); },
+    answer: function (ok) { if (net) net.room.answer(!!ok); },
     commit: commit,
     undo: function () {
+      if (net) { if (app.canUndo()) net.room.ask('undo'); return; }
       stopThinking();
       if (session.ending) session.ending = null;
       else {
@@ -169,6 +431,7 @@
     },
     newGame: function (choice) {
       stopThinking();
+      closeRoom();
       session = fresh(choice);
       rebuild();
       save();
@@ -177,6 +440,7 @@
     },
     resign: function () {
       if (result()) return;
+      if (net) { net.room.resign(); return; }
       stopThinking();
       var loser = session.mode === 'solo' ? session.side : state.turn;
       session.ending = { result: loser === 'w' ? 'b' : 'w', reason: 'resigned' };
@@ -185,7 +449,7 @@
       UI.update();
     },
     agreeDraw: function () {
-      if (result()) return;
+      if (net || result()) return; // online draws go through ask and answer
       stopThinking();
       session.ending = { result: 'draw', reason: 'agreed' };
       session.screen = 'game';
@@ -193,6 +457,7 @@
       UI.update();
     },
     setFlip: function (value) {
+      if (net) return; // your own colour is always at the bottom
       session.flip = !!value;
       save();
       UI.update();
@@ -221,21 +486,24 @@
   }
 
   function start(data) {
-    var restored = restore(data && data.v === 1 ? data : load());
-    if (!restored) {
-      // a default game sits behind the panel, so closing it still leaves a board to play
-      session = fresh({ mode: 'solo', level: 'medium', sideChoice: 'w', flip: false });
-      session.screen = 'new';
-      rebuild();
-    }
+    if (!restore(data && data.v === 1 ? data : load())) loadLocal();
     UI.init(app);
-    UI.update();
-    if (session.screen === 'new') UI.showNew();
-    think();
+    var room = hashRoom();
+    if (room && root.WizNet && root.WizPeer) {
+      enterHash(room);
+    } else {
+      UI.update();
+      if (session.screen === 'new') UI.showNew();
+      think();
+    }
+    root.addEventListener('hashchange', function () {
+      var next = hashRoom();
+      if (next && (!net || next.code !== net.code)) root.location.reload();
+    });
   }
 
   var hot = root.claude && root.claude.hot;
-  if (hot && hot.snapshot) hot.snapshot(function () { return session; });
+  if (hot && hot.snapshot) hot.snapshot(function () { return net ? load() : session; });
   if (hot && hot.ready) hot.ready(start);
   else start((hot && hot.data) || {});
 })(this);

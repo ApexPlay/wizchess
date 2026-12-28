@@ -20,6 +20,7 @@
   var note = '';       // what the last turn brought (draws)
   var token = 0;       // cancels deferred card calculations
   var drag = null, suppressClick = false;
+  var lobbyDismissed = false, lobbyCode = null; // the online lobby, closed early by the person
 
   function $(id) { return document.getElementById(id); }
   function make(tag, cls, text) {
@@ -50,15 +51,32 @@
   var indexOfSquare = squareAt; // the mapping is its own inverse in both orientations
   function wantedOrient() {
     var s = app.session;
-    if (s.mode === 'solo') return s.side;
+    if (s.mode !== 'friend') return s.side;
     return s.flip ? app.state.turn : 'w';
   }
   function playerName(c) {
     var s = app.session;
-    if (s.mode !== 'solo') return colourName(c);
-    return c === s.side ? 'You' : 'Computer, ' + s.level;
+    if (s.mode === 'friend') return colourName(c);
+    return c === s.side ? 'You' : s.mode === 'net' ? 'Your friend' : 'Computer, ' + s.level;
   }
   function canAct() { return !app.result() && app.isHumanTurn(); }
+
+  // ---------- online ----------
+  function online() { return app.session.mode === 'net'; }
+  // The other person's ask, waiting for an answer here
+  function asked() { var n = app.net; return n && n.ask && n.ask.by !== app.session.side ? n.ask : null; }
+  // Nothing may be played until a draw offer or an ask is answered, or a sent move comes back
+  function held() { return !!(offer || asked() || (app.net && app.net.pending)); }
+  function linked(n) { return !!(n && n.joined && n.online && !n.pending && !n.fault); }
+  function canAsk() { return linked(app.net) && !app.net.ask; }
+  // A guest's turn is only sent: keep the selection on screen until the answer
+  function commit(turn, from) {
+    app.commit(turn);
+    if (app.net && app.net.pending) {
+      if (from !== undefined) sel = from;
+      render();
+    }
+  }
 
   // ---------- what is on the board right now ----------
   function applyMove(board, m) {
@@ -108,6 +126,7 @@
     renderBar(el.bottomBar, orient, false);
     renderHand(el.topHand, other(orient));
     renderHand(el.bottomHand, orient);
+    if (asked()) promo = null;
     renderPrompt();
     renderPromo();
     renderOver(result);
@@ -115,12 +134,18 @@
     renderLog(el.menuLog);
     var undo = !app.canUndo();
     Array.prototype.forEach.call(document.querySelectorAll('[data-act="undo"]'), function (b) { b.disabled = undo; });
-    var friend = app.session.mode === 'friend';
-    $('drawBtn').hidden = !friend;
+    var friend = app.session.mode === 'friend', net = online();
+    $('drawBtn').hidden = !(friend || net);
     $('flipRow').hidden = !friend;
     $('flipBox').checked = !!app.session.flip;
-    $('drawBtn').disabled = !!result;
-    $('resignBtn').disabled = !!result;
+    $('drawBtn').disabled = !!result || (net && !canAsk());
+    $('resignBtn').disabled = !!result || (net && !linked(app.net));
+    $('onlineLabel').hidden = $('leaveBtn').hidden = !net;
+    $('onlineLabel').textContent = net && app.net ? 'Online game \u00b7 ' + app.net.code : '';
+    $('overNew').hidden = $('overUndo').hidden = net;
+    $('rematchBtn').hidden = $('overLeave').hidden = !net;
+    $('rematchBtn').disabled = !canAsk();
+    renderLobby();
     return s;
   }
 
@@ -264,10 +289,35 @@
     face.appendChild(make('span', 'name', def.name));
     face.appendChild(make('span', 'short', def.short));
   }
+  // A hand holds three buttons, or three plain spans for a hand that stays face down
+  function setSlots(node, backs) {
+    if (!!node.dataset.backs === backs) return;
+    if (backs) node.dataset.backs = '1'; else delete node.dataset.backs;
+    node.textContent = '';
+    for (var k = 0; k < 3; k++) {
+      var n = node.appendChild(make(backs ? 'span' : 'button', 'card empty'));
+      if (!backs) n.type = 'button';
+    }
+  }
+  // Online, the friend's hand: only how many cards. Nothing about which cards reaches the page.
+  function renderBacks(node, count) {
+    node.setAttribute('aria-label', "Your friend's hand, " + count + (count === 1 ? ' card' : ' cards'));
+    for (var i = 0; i < 3; i++) {
+      var slot = node.children[i], sig = i < count ? 'back' : 'empty';
+      if (slot.dataset.sig === sig) continue;
+      slot.dataset.sig = sig;
+      slot.className = 'card ' + sig;
+      slot.setAttribute('aria-hidden', 'true');
+      slot.textContent = i < count ? '' : 'No card';
+    }
+  }
   function renderHand(node, colour) {
     var hand = app.state.hands[colour];
-    node.setAttribute('aria-label', (app.session.mode === 'solo' ? (colour === app.session.side ? 'Your' : "Computer's") : colourName(colour) + "'s") + ' cards');
+    var hidden = online() && colour !== app.session.side;
+    setSlots(node, hidden);
     node.dataset.colour = colour;
+    if (hidden) { renderBacks(node, hand.length); return; }
+    node.setAttribute('aria-label', (app.session.mode === 'friend' ? colourName(colour) + "'s" : colour === app.session.side ? 'Your' : "Computer's") + ' cards');
     for (var i = 0; i < 3; i++) {
       var b = node.children[i], c = hand[i];
       var chosen = !!(c && card && card.uid === c.uid);
@@ -303,9 +353,35 @@
       resigned: (r.result === 'w' ? 'Black' : 'White') + ' resigned', agreed: 'Both players agreed'
     };
     var title = r.result === 'draw' ? 'Draw'
-      : app.session.mode === 'solo' ? (r.result === app.session.side ? 'You win' : 'The computer wins')
-        : colourName(r.result) + ' wins';
+      : app.session.mode === 'friend' ? colourName(r.result) + ' wins'
+        : r.result === app.session.side ? 'You win' : online() ? 'Your friend wins' : 'The computer wins';
     return { title: title, reason: reasons[r.reason] || r.reason };
+  }
+
+  var ASKS = { undo: 'asks to undo a turn', draw: 'offers a draw', rematch: 'asks for a rematch' };
+  var WAITING = 'Waiting for your friend to answer\u2026';
+  // What the connection has to say, ahead of anything about the game
+  function netPrompt(n) {
+    var host = n.role === 'host';
+    var retry = ['Try again', function () { app.retryRoom(); }], leave = ['Leave', function () { app.leaveRoom(); }];
+    if (n.fault) return { text: n.error || 'The online game stopped.', buttons: [leave] };
+    if (!n.joined) {
+      var room = ['Room', function () { lobbyDismissed = false; openDialog($('netDlg')); }];
+      return { text: n.error || (host ? 'Waiting for your friend to join' : 'Connecting\u2026'), buttons: n.canRetry ? [retry, room] : [room] };
+    }
+    if (!n.online) {
+      var lost = host ? 'Your friend is disconnected. Waiting for them to come back\u2026' : 'Connection lost. Reconnecting\u2026';
+      var alone = n.error && (n.canRetry || n.phase === 'connecting'); // the room itself is not open
+      return { text: alone ? n.error : lost + (n.error ? ' ' + n.error : ''), buttons: n.canRetry ? [retry, leave] : null };
+    }
+    var q = asked();
+    if (q) {
+      return {
+        text: 'Your friend ' + ASKS[q.kind] + '. Do you accept?',
+        buttons: [['Accept', function () { app.answer(true); }], ['Decline', function () { app.answer(false); }]]
+      };
+    }
+    return n.pending ? { text: 'Sending your move\u2026' } : null;
   }
 
   function promptContent() {
@@ -316,8 +392,16 @@
         buttons: [['Accept', function () { offer = null; app.agreeDraw(); }], ['Decline', function () { offer = null; info = { text: 'Draw declined.' }; render(); }]]
       };
     }
+    var n = app.net, state = n && netPrompt(n);
+    if (state) return state;
+    var mine = !!(n && n.ask); // an ask of ours, still unanswered
     if (info) return { text: info.text, info: !!info.card, buttons: info.card ? [['Close', function () { info = null; render(); }]] : null };
-    if (r) { var t = resultText(r); return { text: t.title + '. ' + t.reason + '.' }; }
+    if (r) {
+      var t = resultText(r), over = t.title + '. ' + t.reason + '.';
+      if (mine) return { text: over + ' ' + WAITING };
+      // with the game-over panel closed, this is where a rematch is asked for
+      return { text: over, buttons: n && app.session.screen === 'view' && canAsk() ? [['Rematch', function () { app.ask('rematch'); }]] : null };
+    }
     var check = s.status.inCheck;
     if (card) {
       var def = CARDS.byType[card.type], text;
@@ -327,12 +411,16 @@
       else text = def.name + ': ' + def.prompts[card.targets.length] + '.';
       return { text: text, check: check, buttons: [['Cancel', cancelCard]] };
     }
-    if (!app.isHumanTurn()) {
+    if (n) {
+      var turn = mine ? WAITING : s.turn === app.session.side ? 'Your turn.' : 'Your friend is thinking\u2026';
+      if (!app.isHumanTurn()) return { text: note ? note + ' ' + turn : turn, check: check };
+    } else if (!app.isHumanTurn()) {
       return { text: app.aiError || 'The computer is thinking...', check: check };
     }
-    var who = solo ? 'Your move.' : colourName(s.turn) + ' to move.';
+    var who = solo ? 'Your move.' : n ? turn : colourName(s.turn) + ' to move.';
     if (!app.legal().length) {
-      return { text: check ? 'Only a card can save you.' : 'No ordinary move. You must play a card.', check: check };
+      var stuck = check ? 'Only a card can save you.' : 'No ordinary move. You must play a card.';
+      return { text: mine ? stuck + ' ' + WAITING : stuck, check: check };
     }
     return { text: note ? note + ' ' + who : who, check: check };
   }
@@ -440,7 +528,7 @@
       if (!card.move1) { firstOfTwo(move); return; }
       turn = { card: card.uid, move: card.move1, move2: move };
     } else turn = { card: card.uid, targets: card.targets.slice(), move: move };
-    app.commit(turn);
+    commit(turn, move.from);
   }
   // Runs a slow engine call after the screen has shown that the card was taken up.
   function later(work) {
@@ -501,7 +589,7 @@
   function tapCard(uid, byKey) {
     var s = app.state, colour = null, found = null;
     ['w', 'b'].forEach(function (c) { s.hands[c].forEach(function (x) { if (x.uid === uid) { found = x; colour = c; } }); });
-    if (!found || offer) return;
+    if (!found || held()) return;
     if (card && card.uid === uid) { cancelCard(); return; }
     var def = CARDS.byType[found.type];
     var shown = info && info.card === uid;
@@ -527,12 +615,15 @@
   }
 
   function tapSquare(sq) {
-    if (offer) return;
+    if (held()) return;
     if (promo) { promo = null; render(); return; }
     var hadInfo = !!info;
     info = null;
     if (!canAct()) {
-      if (!app.result() && !hadInfo) info = { text: 'The computer is thinking...' };
+      if (!app.result() && !hadInfo) {
+        if (!online()) info = { text: 'The computer is thinking...' };
+        else if (app.state.turn !== app.session.side) info = { text: 'Your friend is thinking\u2026' };
+      }
       render();
       return;
     }
@@ -572,7 +663,7 @@
     if ((card.squares || []).indexOf(sq) >= 0) {
       card.targets.push(sq);
       if (card.targets.length === TARGETS[card.type] && !QUICK_MOVE[card.type]) {
-        app.commit({ card: card.uid, targets: card.targets.slice() });
+        commit({ card: card.uid, targets: card.targets.slice() });
       } else step();
       return;
     }
@@ -583,7 +674,7 @@
 
   // ---------- drag ----------
   function pointerDown(e) {
-    if (e.button !== 0 || drag || offer || promo || !canAct()) return;
+    if (e.button !== 0 || drag || held() || promo || !canAct()) return;
     var b = e.target.closest('.sq');
     if (!b) return;
     var sq = +b.dataset.sq;
@@ -647,7 +738,8 @@
       else if (!el.over.hidden) app.setScreen('view');
     } else if (e.key === '1' || e.key === '2' || e.key === '3') {
       // the hand of the player who may act, otherwise the hand at the bottom
-      var colour = canAct() ? app.state.turn : orient;
+      // (online, only ever one's own)
+      var colour = canAct() && !online() ? app.state.turn : orient;
       var c = app.state.hands[colour][+e.key - 1];
       if (c) tapCard(c.uid, true);
     }
@@ -661,10 +753,61 @@
   function closeDialogs() {
     Array.prototype.forEach.call(document.querySelectorAll('dialog[open]'), function (d) { d.close(); });
   }
+  // ---------- the online lobby ----------
+  function setText(node, text) { if (node.textContent !== text) node.textContent = text; }
+  function renderLobby() {
+    var n = app.net, d = $('netDlg');
+    if (!n) { lobbyDismissed = false; lobbyCode = null; if (d.open) d.close(); return; }
+    if (n.code !== lobbyCode) {
+      lobbyCode = n.code;
+      lobbyDismissed = false;
+      $('copyBtn').textContent = 'Copy link';
+      $('netLink').hidden = true;
+    }
+    var host = n.role === 'host';
+    setText($('netCode'), host && n.code ? n.code : '');
+    $('netCode').hidden = !host || !n.code;
+    $('netShare').hidden = !host || !n.code || !!n.fault || n.phase !== 'open'; // a link opened before the room exists fails
+    if ($('netShare').hidden) $('netLink').hidden = true;
+    $('netSide').hidden = !(host || n.phase === 'open');
+    setText($('netSide'), 'You play ' + colourName(app.session.side) + '.');
+    setText($('netStatus'), n.error || (n.phase === 'connecting'
+      ? (host ? 'Opening your room\u2026' : 'Connecting\u2026')
+      : (host ? 'Waiting for your friend to join' : 'Connecting\u2026')));
+    $('netRetry').hidden = !n.canRetry;
+    $('netKeep').hidden = !host;
+    if (n.joined) { if (n.online && d.open) d.close(); }
+    else if (!lobbyDismissed && !document.querySelector('dialog[open]')) openDialog(d);
+  }
+  function copyLink() {
+    var link = app.net && app.net.link;
+    if (!link) return;
+    var byHand = function () {
+      var box = $('netLink');
+      box.value = link;
+      box.hidden = false;
+      box.focus();
+      box.select();
+    };
+    if (!navigator.clipboard) { byHand(); return; }
+    navigator.clipboard.writeText(link).then(function () { $('copyBtn').textContent = 'Link copied'; }, byHand);
+  }
+  function shareLink() {
+    if (!app.net || !navigator.share) return;
+    navigator.share({ title: 'WizChess', url: app.net.link }).catch(function () { /* closed without sharing */ });
+  }
+
+  // ---------- new game ----------
   function syncNewForm() {
-    var solo = el.newForm.elements.mode.value === 'solo';
-    Array.prototype.forEach.call(el.newForm.querySelectorAll('.solo-only'), function (n) { n.hidden = !solo; });
-    Array.prototype.forEach.call(el.newForm.querySelectorAll('.friend-only'), function (n) { n.hidden = solo; });
+    var f = el.newForm.elements, mode = f.mode.value, typed = f.joinCode.value.trim() !== '';
+    var show = function (cls, on) {
+      Array.prototype.forEach.call(el.newForm.querySelectorAll(cls), function (n) { n.hidden = !on; });
+    };
+    show('.solo-only', mode === 'solo');
+    show('.friend-only', mode === 'friend');
+    show('.net-only', mode === 'net');
+    show('.side-pick', mode === 'solo' || (mode === 'net' && !typed));
+    $('startBtn').textContent = mode !== 'net' ? 'Start' : typed ? 'Join room' : 'Create room';
   }
   function showNew() {
     var s = app.session, f = el.newForm.elements;
@@ -672,8 +815,12 @@
     f.level.value = s.level;
     f.side.value = s.sideChoice;
     f.flip.checked = !!s.flip;
+    f.joinCode.value = '';
+    $('joinError').hidden = true;
+    $('rejoinBtn').hidden = !!app.net || !app.rejoinCode;
     syncNewForm();
-    $('endsNote').hidden = !app.inProgress();
+    $('endsNote').textContent = app.net ? 'This ends your online game.' : 'This ends the current game.';
+    $('endsNote').hidden = !(app.net || app.inProgress());
     openDialog($('newDlg'));
   }
   function act(name) {
@@ -686,10 +833,16 @@
     else if (name === 'draw') {
       closeDialogs();
       if (app.result()) return;
+      if (online()) { app.ask('draw'); return; }
       reset();
       offer = app.state.turn;
       render();
-    }
+    } else if (name === 'rematch') app.ask('rematch');
+    else if (name === 'leave') { closeDialogs(); app.leaveRoom(); }
+    else if (name === 'retry') app.retryRoom();
+    else if (name === 'rejoin') { closeDialogs(); app.rejoin(); }
+    else if (name === 'copy') copyLink();
+    else if (name === 'share') shareLink();
   }
 
   function buildRules() {
@@ -723,7 +876,8 @@
       marks.push(el.marks.appendChild(make('div', 'mk')));
     }
     [el.topHand, el.bottomHand].forEach(function (hand) {
-      for (var k = 0; k < 3; k++) hand.appendChild(make('button', 'card empty')).type = 'button';
+      hand.dataset.backs = '1';
+      setSlots(hand, false);
       hand.addEventListener('click', function (e) {
         var c = e.target.closest('.card');
         if (c && c.dataset.uid) tapCard(+c.dataset.uid, e.detail === 0);
@@ -754,14 +908,35 @@
       else act(b.dataset.act);
     });
     el.newForm.addEventListener('change', syncNewForm);
+    el.newForm.addEventListener('input', function (e) {
+      if (e.target.name !== 'joinCode') return;
+      $('joinError').hidden = true;
+      syncNewForm();
+    });
     el.newForm.addEventListener('submit', function (e) {
       e.preventDefault();
       var f = el.newForm.elements;
       var choice = { mode: f.mode.value, level: f.level.value, sideChoice: f.side.value, flip: f.flip.checked };
+      var typed = f.joinCode.value.trim(), code = null;
+      if (choice.mode === 'net' && typed) {
+        code = app.cleanCode(typed);
+        if (!code) {
+          $('joinError').hidden = false;
+          f.joinCode.focus();
+          return;
+        }
+      }
       $('newDlg').close();
       offer = null;
-      app.newGame(choice);
+      if (choice.mode !== 'net') app.newGame(choice);
+      else if (code) app.joinRoom(code);
+      else app.createRoom(choice.sideChoice);
     });
+    $('netDlg').addEventListener('close', function () {
+      var n = app.net;
+      if (n && !n.joined && !this.open) { lobbyDismissed = true; render(); }
+    });
+    $('shareBtn').hidden = !navigator.share;
     $('newDlg').addEventListener('close', function () {
       if (app.session.screen === 'new') app.setScreen('game');
     });
@@ -770,7 +945,9 @@
 
   // ---------- animation ----------
   function flyCard(ev) {
-    var slot = document.querySelector('.hand .card[data-uid="' + ev.card.uid + '"]');
+    // by place in the hand: a face-down card carries no id
+    var hand = el.bottomHand.dataset.colour === ev.color ? el.bottomHand : el.topHand;
+    var slot = hand.children[app.state.hands[ev.color].map(function (c) { return c.uid; }).indexOf(ev.card.uid)];
     if (!slot || reducedMotion() || !slot.animate) return;
     var a = cells[indexOfSquare(ev.from)].getBoundingClientRect(), b = slot.getBoundingClientRect();
     var n = make('div', 'fly ' + ev.deck);
@@ -798,10 +975,13 @@
       var want = wantedOrient();
       var draws = [];
       (events || []).forEach(function (ev) {
-        var who = ev.color && (app.session.mode === 'solo' ? (ev.color === app.session.side ? 'You' : 'The computer') : colourName(ev.color));
+        var mode = app.session.mode, mine = ev.color === app.session.side;
+        var who = ev.color && (mode === 'friend' ? colourName(ev.color) : mine ? 'You' : mode === 'net' ? 'Your friend' : 'The computer');
         if (ev.type === 'draw') {
           draws.push(ev);
-          note += (note ? ' ' : '') + who + ' drew ' + CARDS.byType[ev.card.type].name + '.';
+          // online, the friend's card is never named
+          var what = mode === 'net' && !mine ? (ev.deck === 'rare' ? 'a rare card' : 'a common card') : CARDS.byType[ev.card.type].name;
+          note += (note ? ' ' : '') + who + ' drew ' + what + '.';
         } else if (ev.type === 'drawLost' && ev.reason === 'fullHand') {
           note += (note ? ' ' : '') + who + ' had a full hand; a card was missed.';
         }

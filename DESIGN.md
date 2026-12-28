@@ -41,7 +41,7 @@ Legality is tested only at the end of the turn, except Second Wind's first move 
 
 ## 2. Earning cards
 
-- Both hands start empty. Hand limit 3. Hands are public; deck order is not.
+- Both hands start empty. Hand limit 3. Hands are public; deck order is not. Online is the one exception: each side sees only its own cards. The friend's hand is drawn face down (how many cards, never which), no card name, id or type of it goes into the page, and their draws are announced only as common or rare. This hides the hand from the screen, not from someone reading the game's memory.
 - Capture N, B, R or Q: draw 1 common. Every 2nd pawn you capture (running count, including en passant): draw 1 common.
 - Lose an R or Q: draw 1 rare. If both players draw, the capturer draws first.
 - A captured promoted piece counts as what it is now (queen), for both sides.
@@ -92,7 +92,7 @@ Judge the player to move, using the cards already in hand:
   - Threefold repetition. The key is pieces, side to move, castling rights, capturable en passant squares, effects with remaining plies, and both hands as sorted types.
   - 100 plies without a capture, pawn move or card.
   - Dead position: both hands empty and only K v K, K+N v K, K+B v K, or K+B v K+B with same-coloured bishops.
-- **By choice:** resign (both modes); offer draw (friend mode only, the other player accepts or declines on the page).
+- **By choice:** resign (both modes); offer draw (friend mode only, the other player accepts or declines on the page). Online, resign gives up your own colour, and draw, like undo and rematch, is an ask the friend accepts or declines.
 
 **Undo:** unlimited, also after the game ends. Friend mode takes back one turn. Solo takes back to the human's previous turn and cancels any computer thinking. Rebuilding from the seed restores deck order, so undo cannot re-roll a draw. No redo.
 
@@ -178,7 +178,7 @@ Cards inside the tree are not searched (except Hard's reply check). Before scori
 - Card draws fly from the capture square to the hand (350 ms). Moves 180 ms. Under `prefers-reduced-motion`, no movement.
 
 ### Panels
-- **New game** (first load, and from Menu): Solo or Two players; for solo, level and side (White, Black, Random); Start. If a game is under way, the panel says "This ends the current game" above the Start button; no second dialog. It remembers the last choices.
+- **New game** (first load, and from Menu): Solo, Two players or Online (create a room with a side choice, or join with a code; a lobby panel shows the code and invite link until the friend joins); for solo, level and side (White, Black, Random); Start. If a game is under way, the panel says "This ends the current game" above the Start button; no second dialog. It remembers the last choices.
 - **Rules:** a side drawer on desktop, a full-screen sheet on phone. Sections: How it works (5 lines), Earning cards, The three limits (cards never capture; never check; one per turn), all 11 cards with their artwork, and Basic chess moves.
 - **Game over:** a banner over the board's lower third with the result, reason, New game, Undo and View board. The board stays visible.
 - Panels are `<dialog>` or focus-trapped elements, closed by Escape and a visible Close button.
@@ -196,7 +196,7 @@ A jousting-day tournament: heraldic pennants on a deep wine ground. One palette 
 
 ## 8. Page and state
 
-- Static files only, relative paths, plain `<script defer>`; no bundler, modules, alert, confirm or prompt. The only outside request is the Google Fonts stylesheet; the game must work if it fails.
+- Static files only, relative paths, plain `<script defer>`; no bundler, modules, alert, confirm or prompt. The only outside request is the Google Fonts stylesheet; the game must work if it fails. Online play is the exception: `peer.js` loads the vendored PeerJS (`js/vendor/peerjs-1.5.5.min.js`) only when a room is used, and it talks to the PeerJS broker and STUN/TURN servers.
 - `<title>WizChess</title>`, then `<meta name="claude:search">` with 2-4 plain sentences describing the game, then a width=device-width viewport tag.
 - Saved session: `{v:1, seed, turns, ending, mode, level, side, flip, screen}`. `ending` is null, or `{result, reason}` for a resignation or agreed draw, which are not turns; Undo clears it first. A half-chosen card is not saved.
 - Reload: register `window.claude?.hot?.snapshot(() => session)`. Boot with `window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {})`.
@@ -211,9 +211,11 @@ A jousting-day tournament: heraldic pennants on a deep wine ground. One palette 
 | `js/cards.js` | Card data only: type, name, kind, deck, count, short text, full text, prompts |
 | `js/engine.js` | Section 5. No DOM, no timers, no `Math.random` |
 | `js/ai.js` | Section 6. Its own RNG; no DOM |
+| `js/net.js` | Online session rules: host-authoritative turns, asks, rejoin. No DOM |
+| `js/peer.js` | PeerJS connection, room codes, invite links |
 | `js/ui.js` | Rendering, input, animation, panels |
 | `js/main.js` | Session, boot, save and restore, connects UI, engine and AI |
-| `test/engine.test.js`, `test/ai.test.js` | Run with `node --test`; not published |
+| `test/engine.test.js`, `test/ai.test.js`, `test/net.test.js` | Run with `node --test`; not published |
 
 `cards.js` and `ai.js` use the same dual export as the engine. In Node, `engine.js` requires `./cards.js`.
 
