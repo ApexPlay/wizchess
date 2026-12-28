@@ -281,6 +281,7 @@
         b.className = 'card empty';
         b.disabled = true;
         b.textContent = 'Capture to earn';
+        b.title = 'Capture a knight, bishop, rook or queen, or every second pawn, to draw a card';
         delete b.dataset.uid;
         continue;
       }
@@ -402,18 +403,29 @@
 
   function renderLog(node) {
     var log = app.log(), sig = log.join('|');
-    if (node.dataset.sig === sig && node.children.length) return;
+    if (node.dataset.sig === sig && node.children.length) { fadeLog(node); return; }
     node.dataset.sig = sig;
     node.textContent = '';
     if (!log.length) { node.appendChild(make('li', 'none', 'No turns yet.')); return; }
     for (var i = 0; i < log.length; i += 2) {
       var li = node.appendChild(make('li'));
       li.appendChild(make('span', '', (i / 2 + 1) + '.'));
-      li.appendChild(make('span', '', log[i]));
-      li.appendChild(make('span', '', log[i + 1] || ''));
+      logCell(li, log[i]);
+      logCell(li, log[i + 1] || '');
     }
     node.scrollTop = node.scrollHeight;
+    fadeLog(node);
   }
+  // A card's name is set smaller than the moves, so card turns stay on one line
+  function logCell(li, text) {
+    var cell = li.appendChild(make('span'));
+    var def = Object.keys(CARDS.byType).map(function (t) { return CARDS.byType[t]; })
+      .filter(function (d) { return text.indexOf(d.name) === 0; })[0];
+    if (def) cell.appendChild(make('small', '', def.name));
+    cell.appendChild(document.createTextNode(def ? text.slice(def.name.length) : text));
+  }
+  // Fade the top edge only while there are turns scrolled out above it
+  function fadeLog(node) { node.classList.toggle('more-above', node.scrollTop > 1); }
 
   // ---------- playing ----------
   function reset() {
@@ -727,6 +739,7 @@
       b.tabIndex = 0;
       tapSquare(+b.dataset.sq);
     });
+    el.log.addEventListener('scroll', function () { fadeLog(el.log); });
     el.board.addEventListener('keydown', boardKey);
     el.board.addEventListener('pointerdown', pointerDown);
     el.board.addEventListener('dragstart', function (e) { e.preventDefault(); });

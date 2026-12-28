@@ -66,7 +66,12 @@ symbol .dot { fill: var(--pd); }
 .bar .taken svg.first { margin-left: 3px; }
 .bar .taken svg:first-child { margin-left: 0; }
 .bar .taken .pc.b { --ps: var(--light); }
-.bar .pawns { opacity: .92; }
+.bar .pawns { opacity: .92; border-radius: 4px; padding: 0 3px; }
+/* an empty card slot and the pawn counter it fills from light up together (the captured row when there is no counter yet) */
+#app:has(#topHand .card.empty:hover) #topBar :is(.pawns, .taken),
+#app:has(#bottomHand .card.empty:hover) #bottomBar :is(.pawns, .taken),
+#app:has(#topBar .pawns:hover) #topHand .card.empty,
+#app:has(#bottomBar .pawns:hover) #bottomHand .card.empty { outline: 2px solid var(--saffron); opacity: 1; }
 .bar .decks { margin-left: auto; opacity: .92; }
 #topBar { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; padding-right: 4px; }
 #topBar > div { display: flex; align-items: center; gap: 6px; max-width: 100%; }
@@ -222,8 +227,10 @@ legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
 
 .log { list-style: none; margin: 0; padding: 0; font-size: 14px; }
-.log li { display: grid; grid-template-columns: 30px 1fr 1fr; gap: 6px; padding: 2px 0; border-bottom: 1px solid #7A3458; }
+.log li { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr); gap: 4px; padding: 2px 0; border-bottom: 1px solid #7A3458; }
 .log li span { overflow-wrap: anywhere; }
+.log li small { font-size: 12px; opacity: .85; }
+.log.more-above { -webkit-mask-image: linear-gradient(transparent, #000 28px); mask-image: linear-gradient(transparent, #000 28px); }
 .log li.none { display: block; border: 0; opacity: .85; }
 
 #rulesDlg[open] { display: flex; flex-direction: column; }
@@ -240,9 +247,9 @@ legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
 
 /* ---------- desktop ---------- */
 @media (min-width: 900px) {
-  :root { --board: max(320px, min(calc(100vh - 156px), 640px, calc(100vw - 404px))); }
+  :root { --board: max(320px, min(calc(100vh - 156px), 640px, calc(100vw - 424px))); }
   #app {
-    display: grid; grid-template-columns: var(--board) 340px; grid-template-areas: "title title" "leftcol rightcol";
+    display: grid; grid-template-columns: var(--board) 360px; grid-template-areas: "title title" "leftcol rightcol";
     grid-template-rows: auto auto; column-gap: 24px; row-gap: 8px; max-width: 1120px; padding: 10px 16px; justify-content: center;
   }
   .title { font-size: 36px; }
@@ -261,7 +268,7 @@ legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
   .prompt-inner { min-height: 92px; max-height: 260px; bottom: auto; top: 0; font-size: 14px; }
   .log-box { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--panel); border-radius: 6px; padding: 6px 10px; }
   .log-box h2 { font-size: 14px; }
-  .log-box .log { overflow-y: auto; flex: 1; min-height: 0; }
+  .log-box .log { overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
   #bottomHand { flex: none; height: 112px; align-items: flex-end; }
   .card { max-width: 110px; }
   .actions { align-self: stretch; }
@@ -270,6 +277,11 @@ legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
   #rulesDlg { width: 420px; margin: 0 0 0 auto; height: 100%; border-left: 3px solid var(--saffron); }
 }
 
+/* wide screens: room for two moves and a card name on one line */
+@media (min-width: 1200px) {
+  :root { --board: max(320px, min(calc(100vh - 156px), 640px, calc(100vw - 464px))); }
+  #app { grid-template-columns: var(--board) 400px; }
+}
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
