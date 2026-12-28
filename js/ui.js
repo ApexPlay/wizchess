@@ -1,9 +1,9 @@
-/* Spoilsmate interface: rendering, input, animation and panels.
+/* WizChess interface: rendering, input, animation and panels.
  * The session and the game state belong to main.js (`app`). This file holds only
  * what is half done: the selection, the card being played and open prompts. */
 (function (root) {
   'use strict';
-  var E = root.SpoilsEngine, CARDS = root.SpoilsCards;
+  var E = root.WizEngine, CARDS = root.WizCards;
   var TARGETS = { shield: 1, freeze: 1, sidestep: 2, stride: 1, leap: 2, swap: 2, retreat: 1, wall: 1, march: 2, revive: 1, secondwind: 0 };
   var QUICK_MOVE = { shield: true, freeze: true, sidestep: true };
   var NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
@@ -774,7 +774,7 @@
     setTimeout(done, 600);
   }
 
-  var SpoilsUI = {
+  var WizUI = {
     init: function (controller) { app = controller; build(); },
     /* The game changed. `events` is set when a turn was just played. */
     update: function (events) {
@@ -817,5 +817,5 @@
       el.pieces.classList.remove('no-anim');
     }
   }
-  root.SpoilsUI = SpoilsUI;
+  root.WizUI = WizUI;
 })(this);

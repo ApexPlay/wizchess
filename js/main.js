@@ -1,8 +1,8 @@
-/* Spoilsmate: session, boot, save and restore, and the computer's turns. */
+/* WizChess: session, boot, save and restore, and the computer's turns. */
 (function (root) {
   'use strict';
-  var E = root.SpoilsEngine, UI = root.SpoilsUI;
-  var KEY = 'spoilsmate.v1';
+  var E = root.WizEngine, UI = root.WizUI;
+  var KEY = 'wizchess.v1';
   var LETTER = { p: '', n: 'N', b: 'B', r: 'R', q: 'Q', k: 'K' };
   var session, state, history, legalCache = null;
   var thinking = null; // {cancel, timer}
@@ -106,9 +106,9 @@
     // a short wait lets the last move appear before any work starts
     job.timer = setTimeout(function () {
       if (thinking !== job) return;
-      if (!root.SpoilsAI) { fail(); return; }
+      if (!root.WizAI) { fail(); return; }
       try {
-        job.cancel = root.SpoilsAI.think(position, session.level, function (turn) {
+        job.cancel = root.WizAI.think(position, session.level, function (turn) {
           if (thinking !== job) return;
           job.timer = setTimeout(function () {
             if (thinking !== job) return;

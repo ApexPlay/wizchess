@@ -131,7 +131,7 @@ test('25. cancel stops onDone', async () => {
   let calls = 0;
   const done = () => { calls++; };
   AI.think(s, 'hard', done)(); // before the first slice
-  const later = AI.think(s, 'hard', done, { minDelay: 0 });
+  const later = AI.think(s, 'hard', done, { minDelay: 2000 });
   await new Promise((r) => setTimeout(r, 60)); // mid search
   later();
   const waiting = AI.think(E.fromFEN('6k1/5ppp/8/8/8/8/8/4R1K1 w'), 'medium', done, { minDelay: 2000 });

@@ -1,4 +1,4 @@
-/* Spoilsmate computer opponent. No DOM. Runs on the main thread in time slices.
+/* WizChess computer opponent. No DOM. Runs on the main thread in time slices.
  *
  *   think(state, level, onDone, opts) -> cancel()
  *
@@ -14,7 +14,7 @@
 (function (root) {
   'use strict';
 
-  var E = typeof module !== 'undefined' ? require('./engine.js') : root.SpoilsEngine;
+  var E = typeof module !== 'undefined' ? require('./engine.js') : root.WizEngine;
 
   var LEVELS = {
     easy: { depth: 1, time: 300, noise: 80, cardChance: 1 / 3, replies: false },
@@ -918,5 +918,5 @@
       }).map(unpack);
     }
   };
-  if (typeof module !== 'undefined') module.exports = api; else root.SpoilsAI = api;
+  if (typeof module !== 'undefined') module.exports = api; else root.WizAI = api;
 })(this);

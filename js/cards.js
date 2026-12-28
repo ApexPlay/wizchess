@@ -1,4 +1,4 @@
-/* Spoilsmate card data. No logic. */
+/* WizChess card data. No logic. */
 (function (root) {
   'use strict';
   function card(type, name, kind, count, short, text, prompts) {
@@ -43,5 +43,5 @@
   var byType = {};
   list.forEach(function (c) { byType[c.type] = c; });
   var api = { list: list, byType: byType };
-  if (typeof module !== 'undefined') module.exports = api; else root.SpoilsCards = api;
+  if (typeof module !== 'undefined') module.exports = api; else root.WizCards = api;
 })(this);

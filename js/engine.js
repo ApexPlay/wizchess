@@ -1,4 +1,4 @@
-/* Spoilsmate rules engine. No DOM, no timers, no Math.random.
+/* WizChess rules engine. No DOM, no timers, no Math.random.
  *
  * Squares are 0-63 (a1 = 0, h8 = 63). State is plain JSON. Card types are the
  * `type` strings in cards.js. States returned by applyTurn/simulate may share
@@ -7,7 +7,7 @@
 (function (root) {
   'use strict';
 
-  var CARDS = typeof module !== 'undefined' ? require('./cards.js') : root.SpoilsCards;
+  var CARDS = typeof module !== 'undefined' ? require('./cards.js') : root.WizCards;
   var HAND_LIMIT = 3;
   var VALUE_DRAWS = { n: true, b: true, r: true, q: true };
 
@@ -905,5 +905,5 @@
     // beyond the spec
     simulate: simulate, cardTurns: cardTurns, positionKey: positionKey, CARDS: CARDS
   };
-  if (typeof module !== 'undefined') module.exports = api; else root.SpoilsEngine = api;
+  if (typeof module !== 'undefined') module.exports = api; else root.WizEngine = api;
 })(this);

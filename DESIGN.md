@@ -1,4 +1,4 @@
-# Spoilsmate - design spec
+# WizChess - design spec
 
 Standard chess. Captures earn spoils: single-use cards that bend one turn. Chess wins the game; cards never capture, never check and never mate.
 
@@ -123,7 +123,7 @@ turn = { card?:uid, targets?:[sq], move?:{from,to,promo?}, move2?:{from,to,promo
 - `blockedByCheckRule(state, uid, targets)`: moves barred only by rule 2b, so the UI can explain them.
 - `hasLegalTurn(state)`: ordinary moves first, then cards, stop at the first found. `isAttacked(state, sq, byColour)`.
 - `replay(seed, turns) -> state`. Saves are `{seed, turns}`, never whole states.
-- Export pattern: `(function(root){ ... if (typeof module !== 'undefined') module.exports = api; else root.SpoilsEngine = api; })(this)`.
+- Export pattern: `(function(root){ ... if (typeof module !== 'undefined') module.exports = api; else root.WizEngine = api; })(this)`.
 
 ## 6. Computer opponent (`js/ai.js`)
 
@@ -197,10 +197,10 @@ A jousting-day tournament: heraldic pennants on a deep wine ground. One palette 
 ## 8. Page and state
 
 - Static files only, relative paths, plain `<script defer>`; no bundler, modules, alert, confirm or prompt. The only outside request is the Google Fonts stylesheet; the game must work if it fails.
-- `<title>Spoilsmate</title>`, then `<meta name="claude:search">` with 2-4 plain sentences describing the game, then a width=device-width viewport tag.
+- `<title>WizChess</title>`, then `<meta name="claude:search">` with 2-4 plain sentences describing the game, then a width=device-width viewport tag.
 - Saved session: `{v:1, seed, turns, ending, mode, level, side, flip, screen}`. `ending` is null, or `{result, reason}` for a resignation or agreed draw, which are not turns; Undo clears it first. A half-chosen card is not saved.
 - Reload: register `window.claude?.hot?.snapshot(() => session)`. Boot with `window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {})`.
-- `start(data)` uses `data` if it has `v:1`, else localStorage key `spoilsmate.v1`, else shows New game. All localStorage access is in try/catch. If `replay` throws, discard the save and show New game. If it is the computer's turn after restoring, start thinking.
+- `start(data)` uses `data` if it has `v:1`, else localStorage key `wizchess.v1`, else shows New game. All localStorage access is in try/catch. If `replay` throws, discard the save and show New game. If it is the computer's turn after restoring, start thinking.
 
 ## 9. Files
 
